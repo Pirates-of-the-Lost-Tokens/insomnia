@@ -2,6 +2,7 @@ import type { Response } from 'insomnia-data';
 import { database as db, models } from 'insomnia-data';
 
 import * as requestHelpers from './helpers/request-operations';
+import { pruneOldResponses } from './helpers/response-operations';
 import * as requestVersionService from './request-version';
 import * as settingsService from './settings';
 
@@ -57,18 +58,7 @@ export async function create(patch: Partial<Response> = {}, maxResponses = 20): 
   };
 
   // Delete all other responses before creating the new one
-  const responsesToShow = Math.max(1, maxResponses);
-
-  const allResponses = await db.find<Response>(type, query, { modified: -1 }, responsesToShow);
-
-  const recentIds = allResponses.map(r => r._id);
-  // Remove all that were in the last query, except the first `maxResponses` IDs
-  await db.removeWhere(type, {
-    ...query,
-    _id: {
-      $nin: recentIds,
-    },
-  });
+  await pruneOldResponses<Response>(type, query, maxResponses);
   // Actually create the new response
   return db.docCreate(type, patch);
 }

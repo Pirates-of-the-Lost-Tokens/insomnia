@@ -2,6 +2,8 @@ import fs from 'node:fs';
 import zlib from 'node:zlib';
 
 import type {
+  AllTypes,
+  BaseModel,
   Compression,
   McpResponse,
   Response,
@@ -15,6 +17,26 @@ import { deserializeNDJSON } from 'insomnia-data/common';
 import * as settingsService from '../settings';
 
 const { isResponse, type: responseType } = models.response;
+
+export async function pruneOldResponses<T extends BaseModel>(
+  type: AllTypes,
+  query: Record<string, any>,
+  maxResponses: number,
+) {
+  if (maxResponses === -1) {
+    return;
+  }
+
+  const responsesToKeep = Math.max(1, maxResponses);
+  const allResponses = await db.find<T>(type, query, { modified: -1 }, responsesToKeep);
+  const recentIds = allResponses.map(r => r._id);
+  await db.removeWhere(type, {
+    ...query,
+    _id: {
+      $nin: recentIds,
+    },
+  });
+}
 
 export async function removeResponsesForRequest(requestId: string, environmentId?: string | null) {
   const settings = await settingsService.get();
